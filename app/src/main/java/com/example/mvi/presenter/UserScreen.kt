@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -17,63 +18,73 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.androidx.compose.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UserScreen(viewModel: UserViewModel = koinViewModel()) {
+    val state by viewModel.stateFlow.collectAsStateWithLifecycle()
 
-    val state by viewModel.stateFlow.collectAsState()
-
-    LaunchedEffect(Unit) {
+    LaunchedEffect(viewModel) {
         viewModel.userIntent.send(UserIntent.FetchUsers)
     }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(text = "User List")
-                },
-                actions = {
-
+            TopAppBar(title = { Text(text = "User List") })
+        }
+    ) { paddingValues ->
+        when (val currentState = state) {
+            is UserState.Idle -> {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(paddingValues),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Welcome!")
                 }
-            )
-        },
-        content = { paddingValues ->
-            when (state) {
-                is UserState.Idle -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Welcome!")
+            }
+            is UserState.Loading -> {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(paddingValues),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+            is UserState.Users -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(paddingValues)
+                ) {
+                    items(
+                        items = currentState.users,
+                        key = { user -> user.id }
+                    ) { user ->
+                        ListItem(
+                            name = user.name,
+                            email = user.email,
+                            onClick = {}
+                        )
                     }
                 }
-                is UserState.Loading -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
+            }
+            is UserState.Error -> {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(paddingValues),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Error: ${currentState.message}",
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
-                is UserState.Users -> {
-                    val users = (state as UserState.Users).users
-                    LazyColumn {
-                        items(users.size) { index ->
-                            ListItem(
-                                name = users[index].name,
-                                email = users[index].email,
-                                onClick = { }
-                            )
-                        }
-                    }
-                }
-
-                is UserState.Error -> Text("Error: ${(state as UserState.Error).message}")
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -92,7 +103,7 @@ fun ListItem(name: String, email: String, onClick: () -> Unit) {
             Text(
                 text = name,
                 style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.weight(1f) // Use weight to fill remaining space
+                modifier = Modifier.weight(1f)
             )
             Text(
                 text = email,
